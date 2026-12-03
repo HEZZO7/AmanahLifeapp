@@ -4,6 +4,7 @@ import { useSEO } from '@/hooks/useSEO';
 import { useNavigate } from 'react-router-dom';
 import PageHeader from '@/components/PageHeader';
 import Footer from '@/components/Footer';
+import { getReviewAnnualSavings, getReviewSubscriptionPrice, REVIEW_PRICING_ENABLED, reviewPricingNotice } from '@/lib/reviewPricing';
 
 export default function PricingPage() {
   const { language, isRTL } = useLanguage();
@@ -20,6 +21,7 @@ export default function PricingPage() {
 
   const plans = [
     {
+      id: 'free' as const,
       name: isAr ? 'مجاني' : 'Free',
       price: { monthly: 0, yearly: 0 },
       description: isAr ? 'ابدأ رحلتك' : 'Start your journey',
@@ -30,6 +32,7 @@ export default function PricingPage() {
       highlight: false,
     },
     {
+      id: 'balanced' as const,
       name: isAr ? 'الحياة المتوازنة' : 'Balanced Life',
       price: { monthly: 6.99, yearly: 4.89 },
       description: isAr ? 'للمستخدم الجاد' : 'For the dedicated user',
@@ -40,6 +43,7 @@ export default function PricingPage() {
       highlight: true,
     },
     {
+      id: 'family' as const,
       name: isAr ? 'خطة العائلة' : 'Family Plan',
       price: { monthly: 12.99, yearly: 9.09 },
       description: isAr ? 'لكل العائلة' : 'For the whole family',
@@ -124,18 +128,22 @@ export default function PricingPage() {
               {isAr ? 'سنوي' : 'Yearly'}
             </button>
           </div>
-          {isYearly && (
+          {isYearly && !REVIEW_PRICING_ENABLED && (
             <span className="bg-[#D4A017]/20 text-[#D4A017] text-xs px-2 py-0.5 rounded-full font-medium">
               {isAr ? 'وفر 30%' : 'Save 30%'}
             </span>
           )}
         </div>
 
+        {REVIEW_PRICING_ENABLED && (
+          <p className="mb-6 text-center text-sm text-muted-foreground">{reviewPricingNotice(isAr)}</p>
+        )}
+
         {/* Plan Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-12">
           {plans.map((plan) => (
             <div
-              key={plan.name}
+              key={plan.id}
               className={`rounded-2xl p-6 border ${
                 plan.highlight
                   ? 'border-[#D4A017] bg-[#D4A017]/5 shadow-lg shadow-[#D4A017]/10 relative'
@@ -151,12 +159,19 @@ export default function PricingPage() {
               <p className="text-sm text-muted-foreground mt-1">{plan.description}</p>
               <div className="mt-4 mb-5">
                 <span className="text-3xl font-bold text-foreground">
-                  ${isYearly ? plan.price.yearly : plan.price.monthly}
+                  ${REVIEW_PRICING_ENABLED
+                    ? getReviewSubscriptionPrice(plan.id, isYearly ? 'yearly' : 'monthly').toFixed(plan.id === 'free' ? 0 : 2)
+                    : isYearly ? plan.price.yearly : plan.price.monthly}
                 </span>
                 {plan.price.monthly > 0 && (
                   <span className="text-muted-foreground text-sm">
-                    /{isAr ? 'شهر' : 'mo'}
+                    /{REVIEW_PRICING_ENABLED && isYearly ? (isAr ? 'سنة' : 'yr') : (isAr ? 'شهر' : 'mo')}
                   </span>
+                )}
+                {REVIEW_PRICING_ENABLED && isYearly && plan.id !== 'free' && (
+                  <p className="text-sm text-muted-foreground">
+                    {isAr ? `وفّر ${getReviewAnnualSavings(plan.id)}%` : `Save ${getReviewAnnualSavings(plan.id)}%`}
+                  </p>
                 )}
               </div>
               <ul className="space-y-2 mb-6">
@@ -175,7 +190,7 @@ export default function PricingPage() {
                     : 'bg-primary text-primary-foreground'
                 }`}
               >
-                {plan.cta}
+                {REVIEW_PRICING_ENABLED && plan.id !== 'free' ? (isAr ? 'عرض الباقة' : 'View Plan') : plan.cta}
               </button>
             </div>
           ))}

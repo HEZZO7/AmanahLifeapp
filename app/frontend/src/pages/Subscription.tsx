@@ -4,6 +4,7 @@ import { useTimeFormat } from '@/contexts/TimeFormatContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
 import { supabase } from '@/lib/supabase';
 import { formatPrice, getUserCurrency, fetchExchangeRates, CURRENCY_SYMBOLS } from '@/lib/currency';
+import { getReviewAnnualSavings, getReviewSubscriptionPrice, REVIEW_PRICING_ENABLED, reviewPricingNotice } from '@/lib/reviewPricing';
 import type { ExchangeRateResult } from '@/lib/currency';
 import BottomNav from '@/components/BottomNav';
 import PageHeader from '@/components/PageHeader';
@@ -73,6 +74,7 @@ export default function Subscription() {
 
   // Fetch live rates on mount
   useEffect(() => {
+    if (REVIEW_PRICING_ENABLED) return;
     let cancelled = false;
     fetchExchangeRates().then((result: ExchangeRateResult) => {
       if (!cancelled) {
@@ -121,6 +123,7 @@ export default function Subscription() {
   }, [billingCycle]);
 
   const handleUpgrade = async (tier: 'balanced' | 'family') => {
+    if (REVIEW_PRICING_ENABLED) return;
     setCheckoutLoading(tier);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -280,7 +283,7 @@ export default function Subscription() {
 
   // Helper to format price with live rates
   const fmtPrice = (priceUSD: number) => {
-    return formatPrice(priceUSD, userCurrency, liveRates ?? undefined);
+    return formatPrice(priceUSD, REVIEW_PRICING_ENABLED ? 'USD' : userCurrency, liveRates ?? undefined);
   };
 
   // Format the "last updated" indicator
@@ -454,16 +457,25 @@ export default function Subscription() {
                   billing === 'yearly' ? 'bg-primary text-white' : 'text-muted-foreground'
                 }`}
               >
-                {isAr ? 'سنوي (-20%)' : 'Yearly (-20%)'}
+                {REVIEW_PRICING_ENABLED ? (isAr ? 'سنوي' : 'Yearly') : (isAr ? 'سنوي (-20%)' : 'Yearly (-20%)')}
               </button>
             </div>
           </div>
+
+          {REVIEW_PRICING_ENABLED && (
+            <p className="mb-3 text-center text-sm text-muted-foreground">{reviewPricingNotice(isAr)}</p>
+          )}
 
           {/* Plan Cards */}
           <div className="space-y-3">
             {PLANS.map((plan) => {
               const isCurrent = currentTier === plan.id;
-              const price = billing === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice;
+              const price = REVIEW_PRICING_ENABLED
+                ? getReviewSubscriptionPrice(plan.id, billing)
+                : billing === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice;
+              const annualSavings = REVIEW_PRICING_ENABLED && billing === 'yearly'
+                ? getReviewAnnualSavings(plan.id)
+                : 0;
               const isLoading = checkoutLoading === plan.id;
               return (
                 <div
@@ -488,8 +500,13 @@ export default function Subscription() {
                         <div>
                           <span className="text-[#c9a96e] font-bold text-lg">{fmtPrice(price)}</span>
                           <span className="text-muted-foreground text-xs">
-                            {' '}{isAr ? '/شهر' : '/mo'}
+                            {' '}{REVIEW_PRICING_ENABLED && billing === 'yearly' ? (isAr ? '/سنة' : '/yr') : (isAr ? '/شهر' : '/mo')}
                           </span>
+                          {annualSavings > 0 && (
+                            <p className="text-xs text-muted-foreground">
+                              {isAr ? `وفّر ${annualSavings}%` : `Save ${annualSavings}%`}
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
@@ -522,12 +539,12 @@ export default function Subscription() {
                   ) : (
                     <button
                       onClick={() => handleUpgrade(plan.id as 'balanced' | 'family')}
-                      disabled={isLoading}
+                      disabled={isLoading || REVIEW_PRICING_ENABLED}
                       className="w-full bg-[#c9a96e] hover:bg-[#b8944f] text-white font-semibold py-2.5 rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isLoading
                         ? (isAr ? 'جاري التحميل...' : 'Loading...')
-                        : (isAr ? 'ترقية' : 'Upgrade')}
+                        : REVIEW_PRICING_ENABLED ? (isAr ? 'الشراء غير متاح' : 'Purchasing unavailable') : (isAr ? 'ترقية' : 'Upgrade')}
                     </button>
                   )}
                 </div>
@@ -536,30 +553,32 @@ export default function Subscription() {
           </div>
 
           {/* Currency Selector with live rates indicator */}
-          <div className="mt-3 space-y-1">
-            <div className="flex items-center justify-center gap-2">
-              <label className="text-xs text-muted-foreground font-medium">
-                {isAr ? 'العملة:' : 'Currency:'}
-              </label>
-              <select
-                value={userCurrency}
-                onChange={(e) => handleCurrencyChange(e.target.value)}
-                className="rounded-lg border border-border bg-card text-sm px-3 py-1.5 text-foreground focus:outline-none focus:ring-2 focus:ring-[#c9a96e]/50 focus:border-[#c9a96e] transition-all"
-              >
-                {Object.entries(CURRENCY_SYMBOLS).map(([code, symbol]) => (
-                  <option key={code} value={code}>
-                    {code} ({symbol})
-                  </option>
-                ))}
-              </select>
+          {!REVIEW_PRICING_ENABLED && (
+            <div className="mt-3 space-y-1">
+              <div className="flex items-center justify-center gap-2">
+                <label className="text-xs text-muted-foreground font-medium">
+                  {isAr ? 'العملة:' : 'Currency:'}
+                </label>
+                <select
+                  value={userCurrency}
+                  onChange={(e) => handleCurrencyChange(e.target.value)}
+                  className="rounded-lg border border-border bg-card text-sm px-3 py-1.5 text-foreground focus:outline-none focus:ring-2 focus:ring-[#c9a96e]/50 focus:border-[#c9a96e] transition-all"
+                >
+                  {Object.entries(CURRENCY_SYMBOLS).map(([code, symbol]) => (
+                    <option key={code} value={code}>
+                      {code} ({symbol})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {ratesMeta && (
+                <p className="text-[10px] text-muted-foreground/70 flex items-center justify-center gap-1">
+                  <span className={`inline-block w-1.5 h-1.5 rounded-full ${ratesMeta.source === 'fallback' ? 'bg-yellow-500' : 'bg-emerald-500'}`} />
+                  {getRatesIndicator()}
+                </p>
+              )}
             </div>
-            {ratesMeta && (
-              <p className="text-[10px] text-muted-foreground/70 flex items-center justify-center gap-1">
-                <span className={`inline-block w-1.5 h-1.5 rounded-full ${ratesMeta.source === 'fallback' ? 'bg-yellow-500' : 'bg-emerald-500'}`} />
-                {getRatesIndicator()}
-              </p>
-            )}
-          </div>
+          )}
         </div>
 
       </main>
