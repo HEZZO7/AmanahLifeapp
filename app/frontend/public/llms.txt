@@ -8,7 +8,7 @@ Available on the web and as a native Android app (package `com.linkoranet.amanah
 
 ## Key facts
 
-- Free tier available; paid tiers are Balanced Life ($6.99/mo) and Family Plan ($12.99/mo), billed in USD.
+- Free tier available; paid tiers are Balanced Life ($4.99/mo) and Family Plan ($8.99/mo), billed in USD.
 - Core features: prayer times, Qibla direction, Quran reader with bookmarks, dhikr counter, adhkar (morning/evening remembrance), Islamic (Hijri) calendar, fasting tracker, wellness tracking (mood/sleep/hydration/stress), task and goal management, personal and family budgeting, Zakat calculator.
 - Location data is used only for prayer time and Qibla calculations — never shared with third parties or used for advertising.
 - No ads. Account deletion is available in-app and at a public page (see below).
