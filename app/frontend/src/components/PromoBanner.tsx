@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSubscription } from '@/contexts/SubscriptionContext';
 import { supabase } from '@/lib/supabase';
+import { SUBSCRIPTION_CHECKOUT_READY } from '@/lib/subscriptionPricing';
 import { LEMONSQUEEZY_CHECKOUT_ENDPOINT, buildCheckoutUrl } from '@/lib/lemonSqueezyCheckout';
 
 const FIRST_USE_KEY = 'amanahlife_first_use';
@@ -17,6 +18,7 @@ export default function PromoBanner() {
   const [animateIn, setAnimateIn] = useState(false);
 
   useEffect(() => {
+    if (!SUBSCRIPTION_CHECKOUT_READY) return;
     // Set first-use timestamp if not present
     if (!localStorage.getItem(FIRST_USE_KEY)) {
       localStorage.setItem(FIRST_USE_KEY, Date.now().toString());
@@ -129,7 +131,7 @@ export default function PromoBanner() {
     }
   }, [trialUsed]);
 
-  if (!visible) return null;
+  if (!SUBSCRIPTION_CHECKOUT_READY || !visible) return null;
 
   return (
     <div

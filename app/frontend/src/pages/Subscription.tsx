@@ -3,8 +3,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { useTimeFormat } from '@/contexts/TimeFormatContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
 import { supabase } from '@/lib/supabase';
-import { formatPrice, getUserCurrency, fetchExchangeRates, CURRENCY_SYMBOLS } from '@/lib/currency';
-import type { ExchangeRateResult } from '@/lib/currency';
+import { getAnnualSavings, getSubscriptionPrice, SUBSCRIPTION_CHECKOUT_READY, checkoutUnavailableNotice } from '@/lib/subscriptionPricing';
 import BottomNav from '@/components/BottomNav';
 import PageHeader from '@/components/PageHeader';
 import { LEMONSQUEEZY_CHECKOUT_ENDPOINT as CHECKOUT_ENDPOINT, buildCheckoutUrl } from '@/lib/lemonSqueezyCheckout';
@@ -14,8 +13,6 @@ const PLANS = [
     id: 'free' as const,
     nameAr: 'مجاني',
     nameEn: 'Free',
-    monthlyPrice: 0,
-    yearlyPrice: 0,
     icon: '🌱',
     featuresAr: ['أوقات الصلاة', 'قارئ القرآن', 'عداد الأذكار', 'المخطط الأساسي'],
     featuresEn: ['Prayer Times', 'Quran Reader', 'Dhikr Counter', 'Basic Planner'],
@@ -24,8 +21,6 @@ const PLANS = [
     id: 'balanced' as const,
     nameAr: 'الحياة المتوازنة',
     nameEn: 'Balanced Life',
-    monthlyPrice: 6.99,
-    yearlyPrice: 4.99,
     icon: '⭐',
     featuresAr: ['تذكيرات متقدمة', 'تتبع نمط الحياة', 'رؤى الذكاء الاصطناعي', 'التخطيط الذكي', 'المراجعات اليومية'],
     featuresEn: ['Advanced Reminders', 'Lifestyle Tracking', 'AI Insights', 'Smart Planning', 'Daily Reviews'],
@@ -34,8 +29,6 @@ const PLANS = [
     id: 'family' as const,
     nameAr: 'أمانة العائلة',
     nameEn: 'Family Plan',
-    monthlyPrice: 12.99,
-    yearlyPrice: 9.99,
     icon: '👑',
     featuresAr: ['جميع مميزات الحياة المتوازنة', 'مشاركة العائلة', 'لوحة مشتركة', 'خزنة المستندات'],
     featuresEn: ['All Balanced features', 'Family Sharing', 'Shared Dashboard', 'Document Vault'],
@@ -48,41 +41,13 @@ export default function Subscription() {
   const isAr = language === 'ar';
   const { tier: currentTier, status: currentStatus, billingCycle, currentPeriodEnd, loading: subLoading, isTrialActive, trialDaysRemaining, trialUsed, startTrial, refetch } = useSubscription();
 
-  const [billing, setBilling] = useState<'monthly' | 'yearly'>(billingCycle);
+  const requestedBilling = new URLSearchParams(window.location.search).get('billing');
+  const selectedBilling = requestedBilling === 'yearly' || requestedBilling === 'monthly' ? requestedBilling : billingCycle;
+  const [billing, setBilling] = useState<'monthly' | 'yearly'>(selectedBilling);
   const [checkoutLoading, setCheckoutLoading] = useState<string | null>(null);
   const [portalLoading, setPortalLoading] = useState(false);
   const [trialLoading, setTrialLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'canceled'; text: string } | null>(null);
-  const [userCurrency, setUserCurrency] = useState<string>(() => getUserCurrency());
-
-  const handleCurrencyChange = (newCurrency: string) => {
-    setUserCurrency(newCurrency);
-    try {
-      const stored = localStorage.getItem('amanah-settings');
-      const settings = stored ? JSON.parse(stored) : {};
-      settings.currency = newCurrency;
-      localStorage.setItem('amanah-settings', JSON.stringify(settings));
-    } catch {
-      // ignore storage errors
-    }
-  };
-
-  // Live exchange rates
-  const [liveRates, setLiveRates] = useState<Record<string, number> | null>(null);
-  const [ratesMeta, setRatesMeta] = useState<{ source: string; updated_at: string } | null>(null);
-
-  // Fetch live rates on mount
-  useEffect(() => {
-    let cancelled = false;
-    fetchExchangeRates().then((result: ExchangeRateResult) => {
-      if (!cancelled) {
-        setLiveRates(result.rates);
-        setRatesMeta({ source: result.source, updated_at: result.updated_at });
-      }
-    });
-    return () => { cancelled = true; };
-  }, []);
-
   // Handle URL params for success/canceled.
   //
   // KNOWN GAP since moving checkout initiation to Lemon Squeezy's hosted
@@ -117,10 +82,11 @@ export default function Subscription() {
 
   // Update billing toggle when subscription data loads
   useEffect(() => {
-    setBilling(billingCycle);
-  }, [billingCycle]);
+    setBilling(selectedBilling);
+  }, [selectedBilling]);
 
   const handleUpgrade = async (tier: 'balanced' | 'family') => {
+    if (!SUBSCRIPTION_CHECKOUT_READY) return;
     setCheckoutLoading(tier);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -278,24 +244,6 @@ export default function Subscription() {
   // Determine if user is on free tier (not trial, not paid)
   const isFreeTier = currentTier === 'free' && !isTrialActive;
 
-  // Helper to format price with live rates
-  const fmtPrice = (priceUSD: number) => {
-    return formatPrice(priceUSD, userCurrency, liveRates ?? undefined);
-  };
-
-  // Format the "last updated" indicator
-  const getRatesIndicator = () => {
-    if (!ratesMeta) return null;
-    if (ratesMeta.source === 'fallback') {
-      return isAr ? 'أسعار تقريبية' : 'Approximate rates';
-    }
-    if (ratesMeta.updated_at) {
-      const date = new Date(ratesMeta.updated_at);
-      const timeStr = date.toLocaleTimeString(isAr ? 'ar' : 'en', { hour: '2-digit', minute: '2-digit', hour12: timeFormat === '12h' });
-      return isAr ? `آخر تحديث: ${timeStr}` : `Updated: ${timeStr}`;
-    }
-    return isAr ? 'أسعار حية' : 'Live rates';
-  };
 
   return (
     <div className="min-h-screen bg-background pb-20" dir={isAr ? 'rtl' : 'ltr'}>
@@ -454,16 +402,23 @@ export default function Subscription() {
                   billing === 'yearly' ? 'bg-primary text-white' : 'text-muted-foreground'
                 }`}
               >
-                {isAr ? 'سنوي (-20%)' : 'Yearly (-20%)'}
+                {isAr ? 'سنوي' : 'Yearly'}
               </button>
             </div>
           </div>
+
+          {!SUBSCRIPTION_CHECKOUT_READY && (
+            <p className="mb-3 text-center text-sm text-muted-foreground">{checkoutUnavailableNotice(isAr)}</p>
+          )}
 
           {/* Plan Cards */}
           <div className="space-y-3">
             {PLANS.map((plan) => {
               const isCurrent = currentTier === plan.id;
-              const price = billing === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice;
+              const price = getSubscriptionPrice(plan.id, billing);
+              const annualSavings = billing === 'yearly'
+                ? getAnnualSavings(plan.id)
+                : 0;
               const isLoading = checkoutLoading === plan.id;
               return (
                 <div
@@ -486,10 +441,15 @@ export default function Subscription() {
                         </span>
                       ) : (
                         <div>
-                          <span className="text-[#c9a96e] font-bold text-lg">{fmtPrice(price)}</span>
+                          <span className="text-[#c9a96e] font-bold text-lg">{`$${price.toFixed(2)}`}</span>
                           <span className="text-muted-foreground text-xs">
-                            {' '}{isAr ? '/شهر' : '/mo'}
+                            {' '}{billing === 'yearly' ? (isAr ? '/سنة' : '/yr') : (isAr ? '/شهر' : '/mo')}
                           </span>
+                          {annualSavings > 0 && (
+                            <p className="text-xs text-muted-foreground">
+                              {isAr ? `وفّر ${annualSavings}%` : `Save ${annualSavings}%`}
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
@@ -522,12 +482,12 @@ export default function Subscription() {
                   ) : (
                     <button
                       onClick={() => handleUpgrade(plan.id as 'balanced' | 'family')}
-                      disabled={isLoading}
+                      disabled={isLoading || !SUBSCRIPTION_CHECKOUT_READY}
                       className="w-full bg-[#c9a96e] hover:bg-[#b8944f] text-white font-semibold py-2.5 rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isLoading
                         ? (isAr ? 'جاري التحميل...' : 'Loading...')
-                        : (isAr ? 'ترقية' : 'Upgrade')}
+                        : !SUBSCRIPTION_CHECKOUT_READY ? (isAr ? 'الشراء غير متاح' : 'Purchasing unavailable') : (isAr ? 'ترقية' : 'Upgrade')}
                     </button>
                   )}
                 </div>
@@ -535,31 +495,7 @@ export default function Subscription() {
             })}
           </div>
 
-          {/* Currency Selector with live rates indicator */}
-          <div className="mt-3 space-y-1">
-            <div className="flex items-center justify-center gap-2">
-              <label className="text-xs text-muted-foreground font-medium">
-                {isAr ? 'العملة:' : 'Currency:'}
-              </label>
-              <select
-                value={userCurrency}
-                onChange={(e) => handleCurrencyChange(e.target.value)}
-                className="rounded-lg border border-border bg-card text-sm px-3 py-1.5 text-foreground focus:outline-none focus:ring-2 focus:ring-[#c9a96e]/50 focus:border-[#c9a96e] transition-all"
-              >
-                {Object.entries(CURRENCY_SYMBOLS).map(([code, symbol]) => (
-                  <option key={code} value={code}>
-                    {code} ({symbol})
-                  </option>
-                ))}
-              </select>
-            </div>
-            {ratesMeta && (
-              <p className="text-[10px] text-muted-foreground/70 flex items-center justify-center gap-1">
-                <span className={`inline-block w-1.5 h-1.5 rounded-full ${ratesMeta.source === 'fallback' ? 'bg-yellow-500' : 'bg-emerald-500'}`} />
-                {getRatesIndicator()}
-              </p>
-            )}
-          </div>
+
         </div>
 
       </main>
