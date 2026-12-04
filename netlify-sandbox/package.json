@@ -1,0 +1,16 @@
+{
+  "name": "amanahlife-desert-gold-netlify-sandbox",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test --experimental-strip-types netlify.test.ts ../app/frontend/supabase/functions/stripe-sandbox-desert-gold/handler.test.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1184.0",
+    "@aws-sdk/s3-request-presigner": "3.1184.0",
+    "@netlify/blobs": "11.1.12"
+  }
+}

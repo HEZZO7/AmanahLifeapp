@@ -2,7 +2,7 @@ export const FUNCTION_NAME = "stripe-sandbox-desert-gold";
 export const PRODUCT_ID = "amanahlife_rc074_gold";
 export const PRICE_ID = "price_1Ud7rTJXZRnsRgvRaFfiSoBC";
 const FILE_BUCKET = "stripe-sandbox-fulfillment";
-const FILE_NAME = "AmanahLife-Desert-Gold.zip";
+export const FILE_NAME = "AmanahLife-Desert-Gold.zip";
 const ORDER_TABLE = "stripe_sandbox_desert_gold_orders";
 const DOWNLOAD_LIFETIME = 7 * 24 * 60 * 60 * 1000;
 const SEND_RETRY_WINDOW = 23 * 60 * 60 * 1000;
@@ -45,7 +45,7 @@ interface CheckoutSession {
   };
 }
 
-interface Order {
+export interface Order {
   checkout_session_id: string;
   payment_intent_id: string;
   token: string;
@@ -128,18 +128,10 @@ export function createHandler(configuration: Config | null, requestApi = fetch, 
   if (!configuration) return () => result(503, "Sandbox fulfillment unavailable");
   const config = configuration;
   const { origin } = config;
-  const endpoint = `${origin}/functions/v1/${FUNCTION_NAME}`;
+  const json = createJsonClient(requestApi);
   const serviceHeaders = { apikey: config.serviceKey, Authorization: `Bearer ${config.serviceKey}` };
   const orderUrl = `${origin}/rest/v1/${ORDER_TABLE}`;
   const assetPath = `${FILE_BUCKET}/${FILE_NAME}`;
-
-  async function json<T>(url: string, options: RequestInit): Promise<T> {
-    const response = await requestApi(url, {
-      ...options, redirect: "error", signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) throw new Error("Upstream request failed");
-    return await response.json() as T;
-  }
 
   async function signedDownload() {
     const storage = `${origin}/storage/v1`;
@@ -161,6 +153,70 @@ export function createHandler(configuration: Config | null, requestApi = fetch, 
     return url.href;
   }
 
+  async function findOrder(sessionId: string) {
+    const [order] = await json<Order[]>(orderQuery(sessionId), { headers: serviceHeaders });
+    return order;
+  }
+
+  const orderQuery = (sessionId: string) => `${orderUrl}?checkout_session_id=eq.${sessionId}`;
+  return createSandboxHandler(config, {
+    pathPrefix: "/functions/v1",
+    signedDownload,
+    findOrder,
+    async reserveOrder({ created_at: _createdAt, sent_at: _sentAt, ...order }) {
+      const [inserted] = await json<Order[]>(`${orderUrl}?on_conflict=checkout_session_id`, {
+        method: "POST",
+        headers: {
+          ...serviceHeaders,
+          "Content-Type": "application/json",
+          Prefer: "resolution=ignore-duplicates,return=representation",
+        },
+        body: JSON.stringify(order),
+      });
+      return inserted ?? await findOrder(order.checkout_session_id);
+    },
+    async findDownload(token) {
+      const [order] = await json<Array<Pick<Order, "created_at">>>(
+        `${orderUrl}?token=eq.${token}&select=created_at`, { headers: serviceHeaders },
+      );
+      return order;
+    },
+    async markSent(order, timestamp) {
+      await json<Order[]>(`${orderQuery(order.checkout_session_id)}&sent_at=is.null`, {
+        method: "PATCH",
+        headers: { ...serviceHeaders, "Content-Type": "application/json", Prefer: "return=representation" },
+        body: JSON.stringify({ sent_at: timestamp }),
+      });
+    },
+  }, requestApi, now);
+}
+
+type PaymentConfig = Omit<Config, "serviceKey">;
+
+export interface Delivery {
+  pathPrefix: string;
+  signedDownload(): Promise<string>;
+  findOrder(sessionId: string, paymentIntentId: string): Promise<Order | null | undefined>;
+  reserveOrder(order: Order): Promise<Order | null | undefined>;
+  findDownload(token: string): Promise<Pick<Order, "created_at"> | null | undefined>;
+  markSent(order: Order, timestamp: string): Promise<void>;
+}
+
+function createJsonClient(requestApi: typeof fetch) {
+  return async function json<T>(url: string, options: RequestInit): Promise<T> {
+    const response = await requestApi(url, {
+      ...options, redirect: "error", signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new Error("Upstream request failed");
+    return await response.json() as T;
+  };
+}
+
+export function createSandboxHandler(config: PaymentConfig, delivery: Delivery, requestApi = fetch, now = Date.now) {
+  const base = `/${FUNCTION_NAME}`;
+  const endpoint = `${config.origin}${delivery.pathPrefix}${base}`;
+  const json = createJsonClient(requestApi);
+
   async function fulfill(sessionId: string) {
     const session = await json<CheckoutSession>(
       `https://api.stripe.com/v1/checkout/sessions/${sessionId}?expand%5B%5D=line_items`,
@@ -181,35 +237,27 @@ export function createHandler(configuration: Config | null, requestApi = fetch, 
       price.type !== "one_time" || price.currency !== "usd" || price.unit_amount !== 999 ||
       session.total_details?.amount_discount !== 0) return result(200, "Ignored");
 
-    const orderQuery = `${orderUrl}?checkout_session_id=eq.${sessionId}`;
-    const findOrder = () => json<Order[]>(orderQuery, { headers: serviceHeaders });
-    let [order] = await findOrder();
+    let order = await delivery.findOrder(sessionId, payment);
     if (!order) {
-      await signedDownload();
+      await delivery.signedDownload();
       const token = crypto.randomUUID();
-      const inserted = await json<Order[]>(`${orderUrl}?on_conflict=checkout_session_id`, {
-        method: "POST",
-        headers: {
-          ...serviceHeaders,
-          "Content-Type": "application/json",
-          Prefer: "resolution=ignore-duplicates,return=representation",
+      order = await delivery.reserveOrder({
+        checkout_session_id: sessionId,
+        payment_intent_id: payment,
+        token,
+        created_at: new Date(now()).toISOString(),
+        sent_at: null,
+        email_payload: {
+          from: config.sender,
+          to: [email],
+          subject: "[Sandbox] AmanahLife Desert Gold download",
+          text: `Download your Desert Gold planner within 7 days.\n` +
+            `حمّل مخطط Desert Gold الخاص بك خلال 7 أيام.\n\n${endpoint}/download/${token}`,
         },
-        body: JSON.stringify({
-          checkout_session_id: sessionId,
-          payment_intent_id: payment,
-          token,
-          email_payload: {
-            from: config.sender,
-            to: [email],
-            subject: "[Sandbox] AmanahLife Desert Gold download",
-            text: `Download your Desert Gold planner within 7 days.\n` +
-              `حمّل مخطط Desert Gold الخاص بك خلال 7 أيام.\n\n${endpoint}/download/${token}`,
-          },
-        }),
       });
-      [order] = inserted.length ? inserted : await findOrder();
     }
-    if (!order || order.payment_intent_id !== payment || order.email_payload.to[0] !== email) {
+    if (!order || order.checkout_session_id !== sessionId || order.payment_intent_id !== payment ||
+      order.email_payload.to[0] !== email) {
       throw new Error("Order identity unavailable");
     }
     if (order.sent_at) return result(200, "Already delivered");
@@ -227,18 +275,15 @@ export function createHandler(configuration: Config | null, requestApi = fetch, 
       body: JSON.stringify(order.email_payload),
     });
     if (!sent.id) throw new Error("Email acceptance not confirmed");
-    await json<Order[]>(`${orderQuery}&sent_at=is.null`, {
-      method: "PATCH",
-      headers: { ...serviceHeaders, "Content-Type": "application/json", Prefer: "return=representation" },
-      body: JSON.stringify({ sent_at: new Date(now()).toISOString() }),
-    });
+    await delivery.markSent(order, new Date(now()).toISOString());
     return result(200, "Delivered");
   }
 
   return async (request: Request) => {
-    // Supabase may preserve or strip the public /functions/v1 prefix.
-    const path = new URL(request.url).pathname.replace(/^\/functions\/v1(?=\/)/, "");
-    const base = `/${FUNCTION_NAME}`;
+    const pathname = new URL(request.url).pathname;
+    const prefix = delivery.pathPrefix;
+    // Some gateways strip the public function prefix before invoking the handler.
+    const path = prefix && pathname.startsWith(`${prefix}/`) ? pathname.slice(prefix.length) : pathname;
     try {
       if (path === `${base}/healthz` && request.method === "GET") {
         return result(200, "Sandbox endpoint reachable");
@@ -246,12 +291,9 @@ export function createHandler(configuration: Config | null, requestApi = fetch, 
       if (path.startsWith(`${base}/download/`) && request.method === "GET") {
         const token = path.slice(`${base}/download/`.length);
         if (!UUID.test(token)) return result(404);
-        const [order] = await json<Array<Pick<Order, "created_at">>>(
-          `${orderUrl}?token=eq.${token}&select=created_at`,
-          { headers: serviceHeaders },
-        );
+        const order = await delivery.findDownload(token);
         if (!order || now() - Date.parse(order.created_at) >= DOWNLOAD_LIFETIME) return result(404);
-        return new Response(null, { status: 302, headers: { ...HEADERS, Location: await signedDownload() } });
+        return new Response(null, { status: 302, headers: { ...HEADERS, Location: await delivery.signedDownload() } });
       }
       if (path !== base) return result(404);
       if (request.method !== "POST") return result(405);
