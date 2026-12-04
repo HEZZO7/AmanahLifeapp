@@ -4,6 +4,19 @@ The storefront audit on December 4 found matching Lemon Squeezy checkout pages
 for all five buy buttons. The public test storefront showed a purchase guard.
 This package adds an unpublished fulfillment deployment to that test site.
 
+## Deployment checkpoint — 2026-12-04
+
+- Netlify draft deploy `6b1290462f44b2437044ecef` is ready at
+  https://stripe-fulfillment--tiny-pothos-02385e.netlify.app under the
+  `branch:stripe-fulfillment` configuration context.
+- HTTPS landing page returned 200. Webhook health and POST returned the
+  disabled 503 response. The webhook destination has not been registered.
+- The published deploy IDs for the main store and test storefront were
+  unchanged in the post-deploy comparison.
+- The exact archived asset, `AmanahLife-Desert-Gold-CUSTOMER-ONLY-M00138.zip`
+  (25,104,688 bytes), was recovered and passed the SHA-256 and ZIP integrity
+  checks. It has not been transferred into R2.
+
 ## Local verification
 
 From the repository root, run `npm ci --prefix netlify-sandbox` and
@@ -26,7 +39,7 @@ storage calls are simulated by the tests.
    `Content-Disposition: attachment; filename="AmanahLife-Desert-Gold.zip"`.
    Use a bucket-scoped read-only credential at runtime.
 3. Set these values as Functions runtime variables for the unpublished
-   deploy context through the provider's secure settings. Keep the sender's
+   branch context `branch:stripe-fulfillment` through the provider's secure settings. Keep the sender's
    email domain verified, disable link tracking for this mailbox test, and
    use one controlled test inbox.
    - `STRIPE_SANDBOX_FULFILLMENT_ENABLED=true`
