@@ -6,15 +6,21 @@ guard. This directory deploys a separate, unpublished Stripe Sandbox preview.
 
 ## Deployment checkpoint
 
-- Netlify draft deploy `6b1290462f44b2437044ecef` is ready at
-  https://stripe-fulfillment--tiny-pothos-02385e.netlify.app under the
-  `branch:stripe-fulfillment` context. The public storefronts were unaffected.
-- That draft predates the private Netlify Blobs archive change. Its HTTPS landing
-  page returned 200 and its unconfigured webhook returned 503.
-- The archive `AmanahLife-Desert-Gold-CUSTOMER-ONLY-M00138.zip` is 25,104,688 bytes
-  and passed ZIP integrity and SHA-256 checks. It is kept outside Git and the
-  deploy publish directory. Six authorised local chunk responses reconstructed
-  the exact ZIP. The Blobs upload and Stripe Sandbox delivery remain pending.
+- Netlify draft deploy `6b12ef1b72ecac8bc9da0657` is ready at
+  https://stripe-fulfillment--tiny-pothos-02385e.netlify.app on branch
+  `stripe-fulfillment`. Netlify reported no publish timestamp. The published
+  deploy IDs for both public storefronts stayed the same.
+- The landing page and download interface returned 200 over HTTPS. The ZIP
+  filename returned 404 on the public path. The unconfigured health and webhook
+  routes returned 503. No Stripe destination was registered.
+- The approved 25,104,688-byte Desert Gold archive was uploaded in six chunks to
+  the test site's private Netlify Blobs store. All six were downloaded through
+  authenticated CLI, matched their local source bytes and reconstructed the
+  approved SHA-256 shown below. The archive remains outside Git and the publish
+  directory.
+- All 29 local automated tests passed. Hosted acceptance still requires Stripe
+  Sandbox read access, a controlled email sender and recipient, the Sandbox
+  signing secret, and a test checkout followed by opening and verifying the ZIP.
 
 ## Local verification
 
