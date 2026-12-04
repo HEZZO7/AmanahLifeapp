@@ -195,7 +195,7 @@ type PaymentConfig = Omit<Config, "serviceKey">;
 
 export interface Delivery {
   pathPrefix: string;
-  signedDownload(): Promise<string>;
+  signedDownload(token?: string): Promise<string>;
   findOrder(sessionId: string, paymentIntentId: string): Promise<Order | null | undefined>;
   reserveOrder(order: Order): Promise<Order | null | undefined>;
   findDownload(token: string): Promise<Pick<Order, "created_at"> | null | undefined>;
@@ -293,7 +293,7 @@ export function createSandboxHandler(config: PaymentConfig, delivery: Delivery, 
         if (!UUID.test(token)) return result(404);
         const order = await delivery.findDownload(token);
         if (!order || now() - Date.parse(order.created_at) >= DOWNLOAD_LIFETIME) return result(404);
-        return new Response(null, { status: 302, headers: { ...HEADERS, Location: await delivery.signedDownload() } });
+        return new Response(null, { status: 302, headers: { ...HEADERS, Location: await delivery.signedDownload(token) } });
       }
       if (path !== base) return result(404);
       if (request.method !== "POST") return result(405);

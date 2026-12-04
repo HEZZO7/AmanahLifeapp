@@ -5,7 +5,7 @@ export interface OrderStore {
   write(key: string, data: unknown, condition: { onlyIfNew: true } | { onlyIfMatch: string }): Promise<boolean>;
 }
 
-export function netlifyDelivery(store: OrderStore, signedDownload: () => Promise<string>): Delivery {
+export function netlifyDelivery(store: OrderStore, signedDownload: Delivery["signedDownload"]): Delivery {
   const paymentKey = (id: string) => `payments/${id}`;
   const tokenKey = (id: string) => `downloads/${id}`;
   const getOrder = async (id: string) => (await store.read(paymentKey(id)))?.data as Order | undefined;
@@ -54,10 +54,6 @@ export function netlifySandboxConfig(env: NodeJS.ProcessEnv, origin: string, sit
     resendKey: env.STRIPE_SANDBOX_RESEND_API_KEY ?? "",
     sender: env.STRIPE_SANDBOX_FROM_EMAIL ?? "",
     recipient: env.STRIPE_SANDBOX_RECIPIENT?.trim().toLowerCase() ?? "",
-    accountId: env.R2_SANDBOX_ACCOUNT_ID ?? "",
-    bucket: env.R2_SANDBOX_BUCKET ?? "",
-    keyId: env.R2_SANDBOX_ACCESS_KEY_ID ?? "",
-    secretKey: env.R2_SANDBOX_SECRET_ACCESS_KEY ?? "",
   };
   if (siteName !== "tiny-pothos-02385e" || published ||
     env.STRIPE_SANDBOX_FULFILLMENT_ENABLED !== "true" ||
@@ -65,8 +61,6 @@ export function netlifySandboxConfig(env: NodeJS.ProcessEnv, origin: string, sit
     !/^https:\/\/[a-z0-9-]+--tiny-pothos-02385e\.netlify\.app$/.test(origin) ||
     !/^(sk|rk)_test_\w+$/.test(config.stripeKey) || !/^whsec_\w+$/.test(config.webhookSecret) ||
     !/^re_\w+$/.test(config.resendKey) || !config.sender ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.recipient) ||
-    !/^[a-f0-9]{32}$/i.test(config.accountId) ||
-    !/^[a-z0-9-]{3,63}$/.test(config.bucket) || !config.keyId || !config.secretKey) return null;
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.recipient)) return null;
   return config;
 }

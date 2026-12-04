@@ -14,10 +14,6 @@ const env = {
   STRIPE_SANDBOX_RESEND_API_KEY: "re_fixture",
   STRIPE_SANDBOX_FROM_EMAIL: "sender@example.test",
   STRIPE_SANDBOX_RECIPIENT: "buyer@example.test",
-  R2_SANDBOX_ACCOUNT_ID: "a".repeat(32),
-  R2_SANDBOX_BUCKET: "test-assets",
-  R2_SANDBOX_ACCESS_KEY_ID: "fixture-id",
-  R2_SANDBOX_SECRET_ACCESS_KEY: "fixture-secret",
 };
 const configuration = netlifySandboxConfig(env, origin, "tiny-pothos-02385e", false)!;
 
@@ -94,4 +90,22 @@ test("simultaneous webhooks reserve one payment and send one link after a write 
   const download = await handler(new Request(link));
   assert.equal(download.status, 302);
   assert.equal(download.headers.get("Location"), downloads);
+});
+
+test("private archive rejects unauthorised, expired, malformed, and corrupt chunk requests", async () => {
+  const { archiveResponse, ARCHIVE_BASE } = await import("./archive-response.mjs");
+  const token = "64fbf813-c79c-40f1-9f30-2fac6c5f11df";
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  const request = (part: string, id = token) => new Request(`${origin}${ARCHIVE_BASE}/${id}/${part}`);
+  const unusedStorage = async () => { throw new Error("Storage must not be read"); };
+  const findOrder = async (id: string) => id === token ? { created_at: new Date(now).toISOString() } : null;
+  assert.equal((await archiveResponse(request("0", "wrong"), findOrder, unusedStorage, () => now)).status, 404);
+  assert.equal((await archiveResponse(request("0", "ab7ffc03-d022-49e9-b085-08efd89311c8"),
+    findOrder, unusedStorage, () => now)).status, 404);
+  assert.equal((await archiveResponse(request("0"), findOrder, unusedStorage, () => now + 7 * 86400000)).status, 404);
+  assert.equal((await archiveResponse(request("6"), findOrder, unusedStorage, () => now)).status, 404);
+  const info = await archiveResponse(request("info"), findOrder, unusedStorage, () => now);
+  assert.deepEqual(await info.json(), { chunks: 6, bytes: 25104688 });
+  assert.equal(info.headers.get("Cache-Control"), "no-store");
+  assert.equal((await archiveResponse(request("0"), findOrder, async () => new Uint8Array([1, 2, 3]), () => now)).status, 503);
 });

@@ -1,64 +1,60 @@
 # AmanahLife Netlify fulfillment sandbox
 
-The storefront audit on December 4 found matching Lemon Squeezy checkout pages
-for all five buy buttons. The public test storefront showed a purchase guard.
-This package adds an unpublished fulfillment deployment to that test site.
+The public storefront's five purchase buttons led to the matching Lemon Squeezy
+checkouts in the December 4 audit. The public staging storefront has a purchase
+guard. This directory deploys a separate, unpublished Stripe Sandbox preview.
 
-## Deployment checkpoint — 2026-12-04
+## Deployment checkpoint
 
 - Netlify draft deploy `6b1290462f44b2437044ecef` is ready at
   https://stripe-fulfillment--tiny-pothos-02385e.netlify.app under the
-  `branch:stripe-fulfillment` configuration context.
-- HTTPS landing page returned 200. Webhook health and POST returned the
-  disabled 503 response. The webhook destination has not been registered.
-- The published deploy IDs for the main store and test storefront were
-  unchanged in the post-deploy comparison.
-- The exact archived asset, `AmanahLife-Desert-Gold-CUSTOMER-ONLY-M00138.zip`
-  (25,104,688 bytes), was recovered and passed the SHA-256 and ZIP integrity
-  checks. It has not been transferred into R2.
+  `branch:stripe-fulfillment` context. The public storefronts were unaffected.
+- That draft predates the private Netlify Blobs archive change. Its HTTPS landing
+  page returned 200 and its unconfigured webhook returned 503.
+- The archive `AmanahLife-Desert-Gold-CUSTOMER-ONLY-M00138.zip` is 25,104,688 bytes
+  and passed ZIP integrity and SHA-256 checks. It is kept outside Git and the
+  deploy publish directory. Six authorised local chunk responses reconstructed
+  the exact ZIP. The Blobs upload and Stripe Sandbox delivery remain pending.
 
 ## Local verification
 
 From the repository root, run `npm ci --prefix netlify-sandbox` and
-`npm test --prefix netlify-sandbox` with Node 22 or later. Stripe, email and
-storage calls are simulated by the tests.
+`npm test --prefix netlify-sandbox` with Node 22 or later. The automated tests use
+simulated Stripe, email and storage.
 
 ## Hosted acceptance
 
-1. Use the separate `tiny-pothos-02385e` Netlify site and an unpublished deploy.
-   Link the Netlify CLI to that site and run from `netlify-sandbox` with
-   `netlify deploy --alias stripe-fulfillment --dir public --functions functions`.
-   Verify the resulting deploy URL and use its origin in the runtime config.
-   The function refuses the site's published deploy, other sites, and Live
-   Stripe keys. The deployment only serves a test marker and webhook routes.
-2. Put the approved Desert Gold archive in a **private R2 test bucket** as
-   `AmanahLife-Desert-Gold.zip`. Before upload, compare the file's SHA-256 with
-   `532d64970a5f7c4fc5d0af9304426084f7fe48f2f861642b604be811352c14ee`.
-   Set that digest in the object's `sha256` custom metadata and set
-   `Content-Type: application/zip` and
-   `Content-Disposition: attachment; filename="AmanahLife-Desert-Gold.zip"`.
-   Use a bucket-scoped read-only credential at runtime.
-3. Set these values as Functions runtime variables for the unpublished
-   branch context `branch:stripe-fulfillment` through the provider's secure settings. Keep the sender's
-   email domain verified, disable link tracking for this mailbox test, and
-   use one controlled test inbox.
+1. Link Netlify CLI to the existing `tiny-pothos-02385e` test site. Confirm the
+   target site ID is `dd6dac5b-eeec-4328-ae65-0e806fcb5d32`. Never link or deploy
+   the site's public production counterpart. The function refuses published
+   deploys, other sites, and live Stripe keys.
+2. In this directory, use
+   `node prepare-archive.mjs <approved-zip-path> <new-private-output-directory>`.
+   It verifies the exact archive SHA-256
+   `532d64970a5f7c4fc5d0af9304426084f7fe48f2f861642b604be811352c14ee`
+   and writes six files named `0` through `5`. From the linked test site, upload
+   each via `netlify blobs:set amanahlife-desert-gold-sandbox-archive <sha256>/<index> --input <chunk-file>`.
+   Use the default Blobs region for the upload and the function. Never include
+   the paid archive or its chunks in a public deploy.
+3. Set the following Functions runtime values in Netlify's private configuration
+   scoped to `branch:stripe-fulfillment`. Use a verified sending domain with link
+   tracking disabled for the test and one controlled recipient.
    - `STRIPE_SANDBOX_FULFILLMENT_ENABLED=true`
-   - `STRIPE_SANDBOX_NETLIFY_ORIGIN`
-   - `STRIPE_SANDBOX_API_KEY` (Sandbox Checkout Sessions read permission)
-   - `STRIPE_SANDBOX_WEBHOOK_SECRET` (temporary random `whsec_` value for the
-     probe, replaced with the Sandbox destination signing secret after registration)
+   - `STRIPE_SANDBOX_NETLIFY_ORIGIN=https://stripe-fulfillment--tiny-pothos-02385e.netlify.app`
+   - `STRIPE_SANDBOX_API_KEY` with Sandbox Checkout Sessions read permission
+   - `STRIPE_SANDBOX_WEBHOOK_SECRET` (a temporary random `whsec_` for the first
+     probe, replaced by the Sandbox destination signing secret after registration)
    - `STRIPE_SANDBOX_RESEND_API_KEY`, `STRIPE_SANDBOX_FROM_EMAIL`,
      `STRIPE_SANDBOX_RECIPIENT`
-   - `R2_SANDBOX_ACCOUNT_ID`, `R2_SANDBOX_BUCKET`,
-     `R2_SANDBOX_ACCESS_KEY_ID`, `R2_SANDBOX_SECRET_ACCESS_KEY`
-4. Over HTTPS, verify `GET /stripe-sandbox-desert-gold/healthz` returns 200,
-   unsigned POSTs return 400, and an unknown download token returns 404.
-   Then register the POST URL in Stripe Sandbox only for the snapshot events
-   `checkout.session.completed` and `checkout.session.async_payment_succeeded`.
-   Put the signing secret into secure settings and redeploy the same alias.
-5. Use a sandbox payment method and the existing Desert Gold purchase price.
-   Confirm Stripe reaches the webhook, the controlled mailbox gets one email,
-   the private link opens the approved ZIP, and repeating the event sends
-   no second email. The email link lasts seven days and the underlying signed
-   file URL lasts 60 seconds. See the shared fulfillment README for the
-   unresolved send retry cutoff and manual reconciliation rule.
+4. Deploy from this directory using
+   `netlify deploy --alias stripe-fulfillment --dir public --functions functions`.
+   Verify HTTPS health returns 200, unsigned POST returns 400 and a random
+   download token returns 404. Only then register the POST endpoint in Stripe
+   Sandbox for `checkout.session.completed` and
+   `checkout.session.async_payment_succeeded`. Set the real destination signing
+   secret in the same secure context and redeploy the same alias.
+5. Pay only with a Sandbox payment method and the existing Desert Gold test
+   price. Verify one email to the test inbox, no duplicate on event replay,
+   and that clicking the email link gives a single ZIP with the approved digest.
+   The link is valid for seven days. Its download page assembles six 4 MiB-or-
+   smaller responses, each authorized independently and integrity-checked.
