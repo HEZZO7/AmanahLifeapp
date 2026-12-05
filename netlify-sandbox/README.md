@@ -6,21 +6,17 @@ guard. This directory deploys a separate, unpublished Stripe Sandbox preview.
 
 ## Deployment checkpoint
 
-- Netlify draft deploy `6b12ef1b72ecac8bc9da0657` is ready at
-  https://stripe-fulfillment--tiny-pothos-02385e.netlify.app on branch
-  `stripe-fulfillment`. Netlify reported no publish timestamp. The published
-  deploy IDs for both public storefronts stayed the same.
-- The landing page and download interface returned 200 over HTTPS. The ZIP
-  filename returned 404 on the public path. The unconfigured health and webhook
-  routes returned 503. No Stripe destination was registered.
-- The approved 25,104,688-byte Desert Gold archive was uploaded in six chunks to
-  the test site's private Netlify Blobs store. All six were downloaded through
-  authenticated CLI, matched their local source bytes and reconstructed the
-  approved SHA-256 shown below. The archive remains outside Git and the publish
-  directory.
-- All 29 local automated tests passed. Hosted acceptance still requires Stripe
-  Sandbox read access, a controlled email sender and recipient, the Sandbox
-  signing secret, and a test checkout followed by opening and verifying the ZIP.
+- Netlify draft `6b13d00a38399fcd0303ec17` is ready on branch
+  `stripe-fulfillment` with no publish timestamp. Public storefront deploys
+  stayed the same.
+- Stripe Sandbox destination `we_1UjEdWJXZRnsRgvRmqWFO6s5` is enabled. HTTPS
+  health returned 200, unsigned POST returned 400, and an unknown download
+  returned 404. A correctly signed probe for an expired, unpaid Desert Gold
+  session returned 200 with `Ignored`.
+- All 29 local tests passed. The 25,104,688-byte archive was reconstructed from
+  six private Netlify Blobs chunks and matched the approved SHA-256.
+- A successful Sandbox checkout, one delivery email, and opening the downloaded
+  ZIP still need verification. See [Master-Handover.md](Master-Handover.md).
 
 ## Local verification
 
