@@ -34,6 +34,7 @@ interface CheckoutSession {
   status: string;
   payment_status: string;
   payment_intent: string | null;
+  payment_link?: string | null;
   customer_details?: { email?: string };
   total_details?: { amount_discount: number };
   line_items?: {
@@ -213,7 +214,22 @@ function createJsonClient(requestApi: typeof fetch) {
 }
 
 export function createSandboxHandler(config: PaymentConfig, delivery: Delivery, requestApi = fetch, now = Date.now) {
-  const base = `/${FUNCTION_NAME}`;
+  return createDesertGoldHandler(config, delivery, { livemode: false, recipient: config.recipient }, requestApi, now);
+}
+
+export const LIVE_FUNCTION_NAME = "stripe-live-desert-gold";
+export const LIVE_PRODUCT_ID = "prod_VjBLSnVwzcMOqT";
+export const LIVE_PRICE_ID = "price_1UhizBJXZRnsRgvRrhrDU7xG";
+
+type Channel = { livemode: false; recipient: string } | { livemode: true; paymentLink: string };
+
+export function createDesertGoldHandler(
+  config: Omit<PaymentConfig, "recipient">, delivery: Delivery, channel: Channel, requestApi = fetch, now = Date.now,
+) {
+  const base = `/${channel.livemode ? LIVE_FUNCTION_NAME : FUNCTION_NAME}`;
+  const productId = channel.livemode ? LIVE_PRODUCT_ID : PRODUCT_ID;
+  const priceId = channel.livemode ? LIVE_PRICE_ID : PRICE_ID;
+  const sessionPattern = channel.livemode ? /^cs_live_[a-z0-9_]+$/i : /^cs_test_[a-z0-9_]+$/i;
   const endpoint = `${config.origin}${delivery.pathPrefix}${base}`;
   const json = createJsonClient(requestApi);
 
@@ -229,11 +245,12 @@ export function createSandboxHandler(config: PaymentConfig, delivery: Delivery, 
     const items = session.line_items;
     const item = items?.data[0];
     const price = item?.price;
-    if (session.id !== sessionId || session.livemode !== false || session.mode !== "payment" ||
+    if (session.id !== sessionId || session.livemode !== channel.livemode || session.mode !== "payment" ||
       session.status !== "complete" || session.payment_status !== "paid" ||
-      !payment || !/^pi_[a-z0-9_]+$/i.test(payment) || email !== config.recipient ||
+      !payment || !/^pi_[a-z0-9_]+$/i.test(payment) || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      (channel.livemode ? session.payment_link !== channel.paymentLink : email !== channel.recipient) ||
       items?.has_more !== false || items.data.length !== 1 || item?.quantity !== 1 ||
-      price?.id !== PRICE_ID || price.product !== PRODUCT_ID ||
+      price?.id !== priceId || price.product !== productId ||
       price.type !== "one_time" || price.currency !== "usd" || price.unit_amount !== 999 ||
       session.total_details?.amount_discount !== 0) return result(200, "Ignored");
 
@@ -250,7 +267,7 @@ export function createSandboxHandler(config: PaymentConfig, delivery: Delivery, 
         email_payload: {
           from: config.sender,
           to: [email],
-          subject: "[Sandbox] AmanahLife Desert Gold download",
+          subject: `${channel.livemode ? "" : "[Sandbox] "}AmanahLife Desert Gold download`,
           text: `Download your Desert Gold planner within 7 days.\n` +
             `حمّل مخطط Desert Gold الخاص بك خلال 7 أيام.\n\n${endpoint}/download/${token}`,
         },
@@ -262,7 +279,7 @@ export function createSandboxHandler(config: PaymentConfig, delivery: Delivery, 
     }
     if (order.sent_at) return result(200, "Already delivered");
     if (now() - Date.parse(order.created_at) >= SEND_RETRY_WINDOW) {
-      console.error("Stripe sandbox delivery requires reconciliation");
+      console.error("Stripe Desert Gold delivery requires reconciliation");
       return result(409, "Delivery requires reconciliation");
     }
     const sent = await json<{ id?: string }>("https://api.resend.com/emails", {
@@ -286,7 +303,7 @@ export function createSandboxHandler(config: PaymentConfig, delivery: Delivery, 
     const path = prefix && pathname.startsWith(`${prefix}/`) ? pathname.slice(prefix.length) : pathname;
     try {
       if (path === `${base}/healthz` && request.method === "GET") {
-        return result(200, "Sandbox endpoint reachable");
+        return result(200, "Fulfillment endpoint reachable");
       }
       if (path.startsWith(`${base}/download/`) && request.method === "GET") {
         const token = path.slice(`${base}/download/`.length);
@@ -311,15 +328,15 @@ export function createSandboxHandler(config: PaymentConfig, delivery: Delivery, 
         return result(400, "Invalid event");
       }
       const session = event?.data?.object;
-      if (event?.livemode !== false ||
+      if (event?.livemode !== channel.livemode ||
         (event.type !== "checkout.session.completed" &&
           event.type !== "checkout.session.async_payment_succeeded") ||
         session?.object !== "checkout.session" || typeof session.id !== "string" ||
-        !/^cs_test_[a-z0-9_]+$/i.test(session.id)) return result(200, "Ignored");
+        !sessionPattern.test(session.id)) return result(200, "Ignored");
       return await fulfill(session.id);
     } catch {
-      console.error("Stripe sandbox fulfillment upstream failure");
-      return result(503, "Sandbox fulfillment temporarily unavailable");
+      console.error("Stripe Desert Gold fulfillment upstream failure");
+      return result(503, "Fulfillment temporarily unavailable");
     }
   };
 }

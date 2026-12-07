@@ -64,3 +64,21 @@ export function netlifySandboxConfig(env: NodeJS.ProcessEnv, origin: string, sit
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.recipient)) return null;
   return config;
 }
+
+export function netlifyLiveConfig(env: NodeJS.ProcessEnv, origin: string, siteId: string, published: boolean) {
+  const config = {
+    origin,
+    stripeKey: env.STRIPE_LIVE_API_KEY ?? "",
+    webhookSecret: env.STRIPE_LIVE_WEBHOOK_SECRET ?? "",
+    resendKey: env.STRIPE_LIVE_RESEND_API_KEY ?? "",
+    sender: env.STRIPE_LIVE_FROM_EMAIL ?? "",
+    paymentLink: env.STRIPE_LIVE_DESERT_GOLD_PAYMENT_LINK_ID ?? "",
+  };
+  if (!published || env.STRIPE_LIVE_FULFILLMENT_ENABLED !== "true" ||
+    !/^[a-f0-9-]{36}$/i.test(siteId) || siteId !== env.STRIPE_LIVE_NETLIFY_SITE_ID ||
+    env.STRIPE_LIVE_NETLIFY_ORIGIN !== origin || !/^https:\/\/[a-z0-9.-]+$/.test(origin) || origin.includes("--") ||
+    !/^rk_live_\w+$/.test(config.stripeKey) || !/^whsec_\w+$/.test(config.webhookSecret) ||
+    !/^re_\w+$/.test(config.resendKey) || config.sender !== "downloads@delivery.amanahlife.com" ||
+    !/^plink_[a-z0-9]+$/i.test(config.paymentLink)) return null;
+  return config;
+}

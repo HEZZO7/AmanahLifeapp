@@ -1,7 +1,9 @@
 const button = document.querySelector("#download");
 const status = document.querySelector("#status");
 const token = location.hash.slice(1);
-const base = `/stripe-sandbox-desert-gold/archive/${encodeURIComponent(token)}`;
+const route = location.pathname === "/download-desert-gold-live.html"
+  ? "stripe-live-desert-gold" : "stripe-sandbox-desert-gold";
+const base = `/${route}/archive/${encodeURIComponent(token)}`;
 if (/^[0-9a-f-]{36}$/i.test(token)) {
   button.disabled = false;
   status.textContent = "";
