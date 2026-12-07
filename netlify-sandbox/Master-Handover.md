@@ -106,3 +106,6 @@
 - يلزم إدخال `STRIPE_LIVE_API_KEY` كمفتاح Stripe Live مقيّد لقراءة Checkout Sessions، و`STRIPE_LIVE_RESEND_API_KEY` كمفتاح Resend للإرسال، في [Netlify](https://app.netlify.com/projects/amanahlife-desert-gold-delivery/configuration/env) كقيم سرية في Production. تبقى بوابتا التسليم وWebhook متوقفتين حتى اكتمال الأرشيف والمفاتيح ووصول حالة الجاهزية المتوقعة.
 
 - في 7 ديسمبر 2026، وافق المستخدم صراحةً على رفع `AmanahLife-Desert-Gold-CUSTOMER-ONLY-M00138.zip` إلى المخزن الخاص `amanahlife-desert-gold-live-archive` في مشروع `amanahlife-desert-gold-delivery` لتسليمه للمشترين. أُعيد التحقق من البصمة والحجم محليًا. رفض Netlify إعادة استخدام تذكرة الدخول السابقة بعد بدء جلسة جديدة. أعيد طلب تفويض الدخول، والرفع ينتظر تفعيله.
+
+- في 7 ديسمبر 2026 اكتمل الرفع بتفويض المستخدم للمشروع والمخزن المحددين. طابقت قراءة الأجزاء الستة من Netlify Blobs كل جزء محلي، وأعادت التجزئة المجمعة SHA-256 `532d64970a5f7c4fc5d0af9304426084f7fe48f2f861642b604be811352c14ee`.
+- أظهر فحص سياق Production أثناء الرفع وجود سر التوقيع كقيمة سرية وغياب مفتاحَي `STRIPE_LIVE_API_KEY` و`STRIPE_LIVE_RESEND_API_KEY`. بقيت بوابة التسليم والوجهة معطلتين إلى حين حفظهما والتحقق من الجاهزية. لا تعِد رفع الحزمة عند الاستئناف.
