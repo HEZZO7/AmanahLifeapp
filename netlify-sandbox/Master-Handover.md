@@ -161,3 +161,21 @@
 
 - **Desert Gold — 8 ديسمبر 2026:** أكد Stripe أن جلسة جديدة على رابط Migration Sandbox اكتملت ودفعت 9.99 USD. الحدث `evt_1UkGWEPUjypCRR07WqU0W2Oa` أعاد `pending_webhooks=0`. يظهر هاتف المستخدم اكتمال تجهيز الأجزاء الستة وعرض اسم ZIP الصحيح في Chrome. اللاحقة (2) تسمية نسخة محلية متكررة من المتصفح؛ لم نرَ تأكيد حفظ النسخة الظاهرة في هذه اللقطة.
 - **القبول قبل توجيه العملاء إلى Stripe:** اكتمل الدفع والتسليم الأساسي للمخططات الخمسة في Migration Sandbox. يبقى التحقق من إعادة إرسال الحدث لنفس الوجهة دون رسالة ثانية في الفرع الجديد، وتنزيل Complete Collection على Safari في iPhone فعلي، وتجهيز مخزن Live للأرشيفات الأربع والتحقق من توجيهها في وظائف Live. لم تُحوّل أزرار الشراء العامة.
+
+
+### فحص روابط الإنتاج وتجهيز التسليم — 8 ديسمبر 2026
+
+- أكد Stripe أن الروابط الخمسة نشطة في حساب AmanahLife Live `acct_1U8QaQJXZRnsRgvR` وأن الأسعار لمرة واحدة، وأن Managed Payments مفعّل. أعادت الصفحات الخمس HTTP 200 دون تنفيذ دفعة حقيقية.
+
+| العرض | السعر الأساسي USD | رابط Stripe Live |
+| --- | --- | --- |
+| Desert Gold | 9.99 | [https://buy.stripe.com/bJebJ23uU1Dd2zs5TdfUQ00](https://buy.stripe.com/bJebJ23uU1Dd2zs5TdfUQ00) |
+| Royal Green | 9.99 | [https://buy.stripe.com/28EcN68Pea9J7TM4P9fUQ01](https://buy.stripe.com/28EcN68Pea9J7TM4P9fUQ01) |
+| Royal Navy | 9.99 | [https://buy.stripe.com/6oU8wQc1qdlV2zs5TdfUQ03](https://buy.stripe.com/6oU8wQc1qdlV2zs5TdfUQ03) |
+| Clean White | 9.99 | [https://buy.stripe.com/bJeaEY4yYgy73Dw6XhfUQ04](https://buy.stripe.com/bJeaEY4yYgy73Dw6XhfUQ04) |
+| Complete Collection | 19.99 | [https://buy.stripe.com/28E3cw8Pe3Llgqi6XhfUQ02](https://buy.stripe.com/28E3cw8Pe3Llgqi6XhfUQ02) |
+
+- طابقت محليًا بصمات الأجزاء الـ42 للحزم الأربع وبصمات الأرشيفات المجمعة، ونجحت 37 حالة اختبار في الالتزام `5595f49d58c5889acc54160fef099f98e464d041`. بصمة ملف `AmanahLife-M00138-Archive-Manifest.json` هي `7289c8153ec2d289c42f5a95e60d4e74b7eb9e3ff7ef5a8789df4cec984207b4`.
+- أعاد [مسار الجاهزية في Live](https://amanahlife-desert-gold-delivery.netlify.app/stripe-live-desert-gold/healthz?product=unknown) الحالة 200 حتى مع منتج غير معروف، وهو سلوك نشر Desert Gold السابق. أكد فحص [المتجر العام](https://amanahlife-store.netlify.app/) وصفحات التصاميم الأربع أن أزرار الشراء ما زالت تتجه إلى Lemon Squeezy. لم يُرفع أرشيف إضافي إلى Live عند هذه النقطة، ولم يُنشر كود جديد ولم تُبدّل الأزرار. ينتظر التنفيذ اتصال Netlify بصلاحية مشروع `amanahlife-desert-gold-delivery`.
+- أتاح المستخدم المتابعة بعد نجاح اختبار Android، وأوضح عدم توفر iPhone لديه. يظل اختبار Safari الفعلي غير منفذ. لا حاجة إلى إعادة دفعات Sandbox المكتملة.
+- للاستئناف، تحقّق من هوية مشروع تسليم Live `995441db-eb42-424a-89c4-29742f330708`. ارفع الأجزاء الـ42 إلى مخزن `amanahlife-desert-gold-live-archive` الخاص واقرأها ثانية للتحقق من البصمات. أضف متغيرات روابط الدفع الأربعة في Production، وانشر الدالة في مشروع التسليم. اطلب جاهزية لكل منتج على حدة وتحقق من رفض المنتج غير المعروف والطلب غير الموقّع ورمز التنزيل المجهول. بعدها انقل روابط الشراء الخمسة في المتجر العام وتحقق من وجهة كل زر. تبقى أول عملية شراء فعلية دليل القبول النهائي لمسار الإنتاج.
