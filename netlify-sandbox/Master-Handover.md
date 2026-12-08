@@ -145,3 +145,9 @@
 - تحققنا من وجود القيم السرية الأربع في سياق `stripe-five-planners` ونطاق Functions. فعّلنا بوابة الفرع وأعدنا نشر معاينة Netlify `6b1780539493de59b50f3347`. أعادت فحوص جاهزية المخططات الخمسة HTTP 200. أعاد طلب Webhook غير الموقّع HTTP 400 وطلب التنزيل المجهول HTTP 404.
 - فُعّلت وجهة Stripe Migration Sandbox `we_1UkEOvPUjypCRR07AuHU9007` فقط. تحقّقنا أن رابط [Royal Green Sandbox](https://buy.stripe.com/test_cNi14pflhgPv69k1BD7EQ06) نشط و`livemode=false` وأنه لا يحتوي على جلسات مكتملة قبل الاختبار.
 - بدأ قبول Royal Green أولًا. ينتظر التحقق من جلسة مدفوعة في Sandbox، تنفيذ Webhook، وصول بريد إلى المستلم التجريبي، وفتح ZIP الصحيح. عند نجاحه، أعد التحقق للمنتجات الأربعة الباقية. يستمر المتجر العام على Lemon Squeezy.
+
+### قبول Royal Green في Stripe Migration Sandbox — 8 ديسمبر 2026
+
+- سجّل Stripe جلسة Royal Green مكتملة ومدفوعة في Sandbox بقيمة 9.99 USD، على رابط الدفع `plink_1UiXK0PUjypCRR078YNBUZKX`. أُصدر حدث `evt_1UkFaLPUjypCRR07qhJDs4AY` وكان `pending_webhooks=0` عند القراءة.
+- تُظهر لقطات المستخدم وصول رسالة Sandbox المخصصة لـRoyal Green وفتح صفحة التنزيل على Android. ظهر الأرشيف باسم `AmanahLife-Royal-Green.zip` وعرض مدير الملفات عناصره السبعة. بقيت نتيجة إعادة إرسال حدث Royal Green واختبارات Checkout للمنتجات الأربعة الأخرى معلّقة.
+- العرض التجريبي التالي [Royal Navy](https://buy.stripe.com/test_cNiaEZ8WT2YF69k2FH7EQ02). استخدم نفس صندوق الاختبار وبيانات بطاقة Stripe الاختبارية فقط. لا تحفظ روابط التنزيل الخاصة أو عناوين العملاء في سجل التسليم.
