@@ -151,3 +151,5 @@
 - سجّل Stripe جلسة Royal Green مكتملة ومدفوعة في Sandbox بقيمة 9.99 USD، على رابط الدفع `plink_1UiXK0PUjypCRR078YNBUZKX`. أُصدر حدث `evt_1UkFaLPUjypCRR07qhJDs4AY` وكان `pending_webhooks=0` عند القراءة.
 - تُظهر لقطات المستخدم وصول رسالة Sandbox المخصصة لـRoyal Green وفتح صفحة التنزيل على Android. ظهر الأرشيف باسم `AmanahLife-Royal-Green.zip` وعرض مدير الملفات عناصره السبعة. بقيت نتيجة إعادة إرسال حدث Royal Green واختبارات Checkout للمنتجات الأربعة الأخرى معلّقة.
 - العرض التجريبي التالي [Royal Navy](https://buy.stripe.com/test_cNiaEZ8WT2YF69k2FH7EQ02). استخدم نفس صندوق الاختبار وبيانات بطاقة Stripe الاختبارية فقط. لا تحفظ روابط التنزيل الخاصة أو عناوين العملاء في سجل التسليم.
+
+- **Royal Navy — 8 ديسمبر 2026:** جلسة مكتملة ومدفوعة في Stripe Migration Sandbox بقيمة 9.99 USD على رابط Royal Navy. وثقت صورة المستخدم وصول رسالة التنزيل الخاصة بالمنتج. أُعيد تنزيل الأجزاء الستة من رابط الطلب، وطابقت SHA-256 وحجم 25,107,911 بايت، ونجح فحص عناصر ZIP السبعة. العرض التالي [Clean White Sandbox](https://buy.stripe.com/test_fZufZj0qnar7btEdkl7EQ05). لم يُنقل أي زر شراء عام إلى Stripe.
