@@ -47,6 +47,7 @@ interface CheckoutSession {
 }
 
 export interface Order {
+  product_slug?: string;
   checkout_session_id: string;
   payment_intent_id: string;
   token: string;
@@ -196,10 +197,10 @@ type PaymentConfig = Omit<Config, "serviceKey">;
 
 export interface Delivery {
   pathPrefix: string;
-  signedDownload(token?: string): Promise<string>;
+  signedDownload(token?: string, productSlug?: string): Promise<string>;
   findOrder(sessionId: string, paymentIntentId: string): Promise<Order | null | undefined>;
   reserveOrder(order: Order): Promise<Order | null | undefined>;
-  findDownload(token: string): Promise<Pick<Order, "created_at"> | null | undefined>;
+  findDownload(token: string): Promise<Pick<Order, "created_at" | "product_slug"> | null | undefined>;
   markSent(order: Order, timestamp: string): Promise<void>;
 }
 
@@ -221,7 +222,17 @@ export const LIVE_FUNCTION_NAME = "stripe-live-desert-gold";
 export const LIVE_PRODUCT_ID = "prod_VjBLSnVwzcMOqT";
 export const LIVE_PRICE_ID = "price_1UhizBJXZRnsRgvRrhrDU7xG";
 
-type Channel = { livemode: false; recipient: string } | { livemode: true; paymentLink: string };
+export interface PlannerOffer {
+  slug: string;
+  name: string;
+  productId: string;
+  priceId: string;
+  amount: number;
+}
+
+type Channel = ({ livemode: false; recipient: string } | { livemode: true; paymentLink: string }) & {
+  selectOffer?: (priceId: string, paymentLink: string | null) => PlannerOffer | undefined;
+};
 
 export function createDesertGoldHandler(
   config: Omit<PaymentConfig, "recipient">, delivery: Delivery, channel: Channel, requestApi = fetch, now = Date.now,
@@ -229,6 +240,7 @@ export function createDesertGoldHandler(
   const base = `/${channel.livemode ? LIVE_FUNCTION_NAME : FUNCTION_NAME}`;
   const productId = channel.livemode ? LIVE_PRODUCT_ID : PRODUCT_ID;
   const priceId = channel.livemode ? LIVE_PRICE_ID : PRICE_ID;
+  const desertGold = { slug: "desert-gold", name: "Desert Gold", productId, priceId, amount: 999 };
   const sessionPattern = channel.livemode ? /^cs_live_[a-z0-9_]+$/i : /^cs_test_[a-z0-9_]+$/i;
   const endpoint = `${config.origin}${delivery.pathPrefix}${base}`;
   const json = createJsonClient(requestApi);
@@ -245,20 +257,25 @@ export function createDesertGoldHandler(
     const items = session.line_items;
     const item = items?.data[0];
     const price = item?.price;
+    const paymentLink = session.payment_link ?? null;
+    const offer = channel.selectOffer
+      ? channel.selectOffer(price?.id ?? "", paymentLink)
+      : (!channel.livemode || paymentLink === channel.paymentLink) ? desertGold : undefined;
     if (session.id !== sessionId || session.livemode !== channel.livemode || session.mode !== "payment" ||
       session.status !== "complete" || session.payment_status !== "paid" ||
       !payment || !/^pi_[a-z0-9_]+$/i.test(payment) || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-      (channel.livemode ? session.payment_link !== channel.paymentLink : email !== channel.recipient) ||
+      (!channel.livemode && email !== channel.recipient) ||
       items?.has_more !== false || items.data.length !== 1 || item?.quantity !== 1 ||
-      price?.id !== priceId || price.product !== productId ||
-      price.type !== "one_time" || price.currency !== "usd" || price.unit_amount !== 999 ||
+      !offer || !price || price.id !== offer.priceId || price.product !== offer.productId ||
+      price.type !== "one_time" || price.currency !== "usd" || price.unit_amount !== offer.amount ||
       session.total_details?.amount_discount !== 0) return result(200, "Ignored");
 
     let order = await delivery.findOrder(sessionId, payment);
     if (!order) {
-      await delivery.signedDownload();
+      await delivery.signedDownload(undefined, offer.slug);
       const token = crypto.randomUUID();
       order = await delivery.reserveOrder({
+        ...(offer.slug === desertGold.slug ? {} : { product_slug: offer.slug }),
         checkout_session_id: sessionId,
         payment_intent_id: payment,
         token,
@@ -267,19 +284,20 @@ export function createDesertGoldHandler(
         email_payload: {
           from: config.sender,
           to: [email],
-          subject: `${channel.livemode ? "" : "[Sandbox] "}AmanahLife Desert Gold download`,
-          text: `Download your Desert Gold planner within 7 days.\n` +
-            `حمّل مخطط Desert Gold الخاص بك خلال 7 أيام.\n\n${endpoint}/download/${token}`,
+          subject: `${channel.livemode ? "" : "[Sandbox] "}AmanahLife ${offer.name} download`,
+          text: `Download your ${offer.name} planner within 7 days.\n` +
+            `حمّل مخطط ${offer.name} الخاص بك خلال 7 أيام.\n\n${endpoint}/download/${token}`,
         },
       });
     }
     if (!order || order.checkout_session_id !== sessionId || order.payment_intent_id !== payment ||
+      (order.product_slug ?? desertGold.slug) !== offer.slug ||
       order.email_payload.to[0] !== email) {
       throw new Error("Order identity unavailable");
     }
     if (order.sent_at) return result(200, "Already delivered");
     if (now() - Date.parse(order.created_at) >= SEND_RETRY_WINDOW) {
-      console.error("Stripe Desert Gold delivery requires reconciliation");
+      console.error("Stripe planner delivery requires reconciliation");
       return result(409, "Delivery requires reconciliation");
     }
     const sent = await json<{ id?: string }>("https://api.resend.com/emails", {
@@ -287,7 +305,7 @@ export function createDesertGoldHandler(
       headers: {
         Authorization: `Bearer ${config.resendKey}`,
         "Content-Type": "application/json",
-        "Idempotency-Key": `amanahlife/desert-gold/${sessionId}`,
+        "Idempotency-Key": `amanahlife/${offer.slug}/${sessionId}`,
       },
       body: JSON.stringify(order.email_payload),
     });
@@ -310,7 +328,7 @@ export function createDesertGoldHandler(
         if (!UUID.test(token)) return result(404);
         const order = await delivery.findDownload(token);
         if (!order || now() - Date.parse(order.created_at) >= DOWNLOAD_LIFETIME) return result(404);
-        return new Response(null, { status: 302, headers: { ...HEADERS, Location: await delivery.signedDownload(token) } });
+        return new Response(null, { status: 302, headers: { ...HEADERS, Location: await delivery.signedDownload(token, order.product_slug) } });
       }
       if (path !== base) return result(404);
       if (request.method !== "POST") return result(405);
@@ -335,7 +353,7 @@ export function createDesertGoldHandler(
         !sessionPattern.test(session.id)) return result(200, "Ignored");
       return await fulfill(session.id);
     } catch {
-      console.error("Stripe Desert Gold fulfillment upstream failure");
+      console.error("Stripe planner fulfillment upstream failure");
       return result(503, "Fulfillment temporarily unavailable");
     }
   };

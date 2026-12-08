@@ -15,21 +15,29 @@ button.addEventListener("click", async () => {
   try {
     const info = await fetch(`${base}/info`, { cache: "no-store" });
     if (!info.ok) throw new Error("Download link unavailable");
-    const { chunks, bytes } = await info.json();
-    if (chunks !== 6 || bytes !== 25104688) throw new Error("Unexpected archive format");
+    const { chunks, bytes, filename = "AmanahLife-Desert-Gold.zip" } = await info.json();
+    const chunkSize = 4 * 1024 * 1024;
+    if (!Number.isSafeInteger(bytes) || bytes <= 0 || bytes > 100417965 ||
+      chunks !== Math.ceil(bytes / chunkSize) || !/^AmanahLife-[A-Za-z-]+\.zip$/.test(filename)) {
+      throw new Error("Unexpected archive format");
+    }
     const pieces = [];
     for (let index = 0; index < chunks; index++) {
       status.textContent = `Preparing download (${index + 1}/${chunks})…`;
       const result = await fetch(`${base}/${index}`, { cache: "no-store" });
       if (!result.ok) throw new Error("Download part unavailable");
-      pieces.push(await result.arrayBuffer());
+      const piece = await result.arrayBuffer();
+      if (piece.byteLength !== Math.min(chunkSize, bytes - index * chunkSize)) {
+        throw new Error("Unexpected download part size");
+      }
+      pieces.push(piece);
     }
     const zip = new Blob(pieces, { type: "application/zip" });
     if (zip.size !== bytes) throw new Error("Incomplete archive");
     const url = URL.createObjectURL(zip);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "AmanahLife-Desert-Gold.zip";
+    link.download = filename;
     document.body.append(link);
     link.click();
     link.remove();

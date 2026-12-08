@@ -3,6 +3,9 @@ import { createHmac } from "node:crypto";
 import { test } from "node:test";
 import { createDesertGoldHandler, createSandboxHandler, FUNCTION_NAME, LIVE_FUNCTION_NAME, LIVE_PRICE_ID, LIVE_PRODUCT_ID, PRICE_ID, PRODUCT_ID } from "../app/frontend/supabase/functions/stripe-sandbox-desert-gold/handler.ts";
 import { netlifyDelivery, netlifyLiveConfig, netlifySandboxConfig } from "./delivery.ts";
+import { plannerOffers, selectPlannerOffer } from "./planner-offers.ts";
+import { plannerArchive } from "./planner-archives.mjs";
+import { archiveResponse } from "./archive-response.mjs";
 import type { OrderStore } from "./delivery.ts";
 
 const origin = "https://stripe-test--tiny-pothos-02385e.netlify.app";
@@ -205,3 +208,114 @@ test("Live sends an expiring download to the verified buyer for the enrolled Pay
   time += 7 * 86400000;
   assert.equal((await handler(new Request(download))).status, 404);
 });
+
+const extraLinks = {
+  STRIPE_LIVE_ROYAL_GREEN_PAYMENT_LINK_ID: "plink_green",
+  STRIPE_LIVE_ROYAL_NAVY_PAYMENT_LINK_ID: "plink_navy",
+  STRIPE_LIVE_CLEAN_WHITE_PAYMENT_LINK_ID: "plink_white",
+  STRIPE_LIVE_COMPLETE_COLLECTION_PAYMENT_LINK_ID: "plink_collection",
+};
+
+test("migration Sandbox uses its own payment links and leaves the original Sandbox catalog intact", () => {
+  const original = plannerOffers(false, {});
+  assert.deepEqual(original.map(({ priceId }) => priceId), [PRICE_ID]);
+  const migration = plannerOffers(false, {
+    STRIPE_SANDBOX_CATALOG: "migration",
+    STRIPE_SANDBOX_ROYAL_GREEN_PAYMENT_LINK_ID: "plink_green",
+  });
+  assert.equal(migration.length, 1);
+  assert.equal(migration[0].priceId, "price_1UiXJzPUjypCRR07E0Z8NrfF");
+  assert.ok(selectPlannerOffer(migration, migration[0].priceId, "plink_green"));
+  assert.equal(selectPlannerOffer(migration, migration[0].priceId, "plink_other"), undefined);
+});
+
+test("a duplicated Live Payment Link cannot select either product", () => {
+  const offers = plannerOffers(true, { ...liveEnv, ...extraLinks, STRIPE_LIVE_ROYAL_NAVY_PAYMENT_LINK_ID: "plink_green" });
+  assert.equal(selectPlannerOffer(offers, offers.find((offer) => offer.slug === "royal-green")!.priceId, "plink_green"), undefined);
+});
+
+for (const offer of plannerOffers(true, { ...liveEnv, ...extraLinks }).slice(1)) {
+  test(`Live ${offer.name} verifies its Stripe item and binds the download to its archive`, async () => {
+    const configuration = netlifyLiveConfig(liveEnv, liveOrigin, liveSiteId, true)!;
+    const offers = plannerOffers(true, { ...liveEnv, ...extraLinks });
+    const time = Date.parse("2026-12-08T08:00:00Z");
+    const sent: Array<{ subject: string; text: string }> = [];
+    const prepared: string[] = [];
+    const entries = new Map<string, { data: unknown; etag: string }>();
+    let nextEtag = 0;
+    let failArchive = true;
+    const deliver = netlifyDelivery({
+      async read(key) { return entries.get(key) ?? null; },
+      async write(key, data, condition) {
+        const previous = entries.get(key);
+        if ("onlyIfNew" in condition ? previous : previous?.etag !== condition.onlyIfMatch) return false;
+        entries.set(key, { data, etag: String(++nextEtag) });
+        return true;
+      },
+    }, async (token, slug) => {
+      assert.equal(slug, offer.slug);
+      if (token) return `${liveOrigin}/download-desert-gold-live.html#${token}`;
+      if (failArchive) throw new Error("Archive not uploaded");
+      prepared.push(slug);
+      return "";
+    });
+    const session = {
+      id: "cs_live_fixture", livemode: true, payment_link: offer.paymentLink,
+      payment_intent: "pi_fixture", mode: "payment", status: "complete", payment_status: "paid",
+      customer_details: { email: "buyer@example.test" }, total_details: { amount_discount: 0 },
+      line_items: { has_more: false, data: [{
+        quantity: 1,
+        price: { id: offer.priceId, product: "prod_wrong", type: "one_time", currency: "usd", unit_amount: offer.amount },
+      }] },
+    };
+    const requestApi: typeof fetch = async (input, options) => {
+      if (new URL(String(input)).hostname === "api.stripe.com") return Response.json(session);
+      assert.equal(new URL(String(input)).hostname, "api.resend.com");
+      sent.push(JSON.parse(String(options?.body)));
+      return Response.json({ id: "fixture" });
+    };
+    const handler = createDesertGoldHandler(configuration, deliver, {
+      livemode: true, paymentLink: configuration.paymentLink,
+      selectOffer: (priceId, paymentLink) => selectPlannerOffer(offers, priceId, paymentLink),
+    }, requestApi, () => time);
+    const post = () => {
+      const body = JSON.stringify({ livemode: true, type: "checkout.session.completed", data: { object: { object: "checkout.session", id: session.id } } });
+      const timestamp = time / 1000;
+      const digest = createHmac("sha256", configuration.webhookSecret).update(`${timestamp}.${body}`).digest("hex");
+      return handler(new Request(`${liveOrigin}/${LIVE_FUNCTION_NAME}`, {
+        method: "POST", headers: { "Stripe-Signature": `t=${timestamp},v1=${digest}` }, body,
+      }));
+    };
+    assert.equal(await (await post()).text(), "Ignored");
+    const item = session.line_items.data[0];
+    item.price.product = offer.productId;
+    item.price.unit_amount++;
+    assert.equal(await (await post()).text(), "Ignored");
+    item.price.unit_amount--;
+    assert.equal((await post()).status, 503);
+    assert.equal(sent.length, 0);
+    assert.equal(entries.size, 0);
+    failArchive = false;
+    assert.equal(await (await post()).text(), "Delivered");
+    assert.equal(await (await post()).text(), "Already delivered");
+    assert.deepEqual(prepared, [offer.slug]);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].subject, new RegExp(offer.name));
+    const link = sent[0].text.split("\n").at(-1)!;
+    const redirect = await handler(new Request(link));
+    assert.equal(redirect.status, 302);
+    const token = new URL(redirect.headers.get("Location")!).hash.slice(1);
+    const archiveBase = `/${LIVE_FUNCTION_NAME}/archive`;
+    const chunkReads: string[] = [];
+    const getPart = (part: string) => archiveResponse(new Request(`${liveOrigin}${archiveBase}/${token}/${part}`),
+      deliver.findDownload, async (key: string) => { chunkReads.push(key); return null; }, () => time, archiveBase);
+    const archive = plannerArchive(offer.slug)!;
+    const length = archive.chunkHashes.length;
+    assert.deepEqual(await (await getPart("info")).json(), {
+      chunks: length, bytes: archive.archiveSize, filename: `AmanahLife-${offer.name.replaceAll(" ", "-")}.zip`,
+    });
+    assert.equal((await getPart(String(length))).status, 404);
+    assert.equal((await getPart(String(length - 1))).status, 503);
+    assert.deepEqual(chunkReads, [`${archive.archiveSha256}/${length - 1}`]);
+  });
+}

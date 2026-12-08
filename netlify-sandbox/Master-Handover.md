@@ -116,3 +116,15 @@
 - فُعّل تسليم Production ونُشر بالنشر `6b16661ff8317af77fbe4dc7`. أعاد فحص الجاهزية، الذي يتحقق من بيانات الأجزاء الستة في مخزن الأرشيف، HTTP 200. أعاد POST بلا توقيع HTTP 400، وطلب أرشيف بمعرّف تنزيل غير معروف HTTP 404، وصفحة التنزيل HTTP 200.
 - تأكد تفعيل وجهة Live الحالية `we_1Ujt6iJXZRnsRgvRDUjGnXoq` على `https://amanahlife-desert-gold-delivery.netlify.app/stripe-live-desert-gold` للحدثين `checkout.session.completed` و`checkout.session.async_payment_succeeded`. رابط Managed Payments المباشر لرابط الدفع `plink_1UjsogJXZRnsRgvRCW0q1skV` نشط، وسعر Desert Gold الأساسي 9.99 USD.
 - التحقق المتبقي في Live يكون عند أول طلب عميل حقيقي ضمن إطلاق محدود. اختبارات الشراء الاصطناعية تُجرى في Sandbox وفق [وثائق Stripe](https://docs.stripe.com/testing). تحقق من مطابقة طلب مدفوع في Stripe، تسليم Webhook، وصول رسالة واحدة من Resend، تنزيل ZIP سليم وفتحه. لا تتوسع لبقية المنتجات قبل إثبات هذا المسار. أظهرت معاينة صفحة الدفع من قطر السعر الأساسي 9.99 USD وخيار 37.87 QAR. يطابق معالج التسليم عملة السعر الأساسي لعنصر الشراء، ويظل التسليم للشراء بالعملة المحلية غير متحقق عمليًا. لم تُنفّذ عملية دفع حقيقية أو يُنشر رابط Stripe في المتجر خلال هذه المرحلة. لا تُعد إنشاء وجهة Webhook أو رفع الأرشيف عند الاستئناف.
+
+
+### توسعة Stripe Managed Payments للمخططات الخمسة — 8 ديسمبر 2026
+
+- أعيد التحقق من حساب Live `acct_1U8QaQJXZRnsRgvR` والوجهة القائمة. أُنشئت الروابط الأربعة أدناه باستخدام الأسعار والمنتجات القائمة. تحقّقنا بالقراءة من كل بند وكمية واحدة، و9.99 USD للإصدار و19.99 USD للمجموعة قبل الضريبة، مع تعطيل القسائم. أعاد Stripe `managed_payments.enabled=true` و`automatic_tax.liability.type=stripe`. الروابط مفعلة في Stripe ولم تُربط بالمتجر العام.
+  - Royal Green — `plink_1UkE9RJXZRnsRgvRZo8itZTI`
+  - Royal Navy — `plink_1UkE9mJXZRnsRgvRbKCb9YoS`
+  - Clean White — `plink_1UkE9tJXZRnsRgvR0HyuZr0Q`
+  - Complete Collection — `plink_1UkE9fJXZRnsRgvRRznWCxR0`
+- فُحصت حزم M00138 الأربع فعليًا. أُعيد تجميع 42 جزءًا محليًا وطابقت بصمة وحجم كل ZIP. تضم المجموعة 24 جزءًا وتحوي التصاميم الأربعة. أُدرجت البصمات في `planner-archives.mjs`.
+- تعذر الوصول إلى الرقعة المذكورة في المحادثة الأخرى. نُفذت التوسعة على فرع مراجعة منفصل استنادًا إلى `4dc52bd`. يختار المعالج العرض برابط الدفع ويتحقق من معرّفي المنتج والسعر والمبلغ والكمية، ويربط كل طلب بأرشيفه. يحافظ على توافق مسار Desert Gold والطلبات وروابط التنزيل القديمة. يُفصل Sandbox الترحيل عن Sandbox السابق بقيمة `STRIPE_SANDBOX_CATALOG=migration` ومفاتيح حساب الترحيل وروابطه.
+- نجح 37 اختبارًا محليًا وتجميع الوظيفتين. يبقى قبول Sandbox المستضاف وربط البريد الفعلي لكل منتج واختبار الهاتف الفعلي قبل تبديل الأزرار. لا تُستخدم بطاقات حقيقية لاختبار Live، ولا تُرحّل الاشتراكات أو طلبات Lemon Squeezy ضمن هذه المرحلة.

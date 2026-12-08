@@ -1,5 +1,35 @@
 # AmanahLife Netlify fulfillment sandbox
 
+## Five-planner staging
+
+The existing Gold webhook, order store and download routes stay compatible
+with previously issued links. The new handler selects each planner by its
+Payment Link, then verifies the exact Stripe product, price, base USD amount
+and quantity. The original Gold-only Sandbox remains the default.
+
+For the separate migration Sandbox branch, set `STRIPE_SANDBOX_CATALOG=migration`
+and add `STRIPE_SANDBOX_<PLANNER>_PAYMENT_LINK_ID`. Use the migration account
+`acct_1UiTgUPUjypCRR07` for the restricted API key and webhook, with an approved
+test recipient. The `<PLANNER>` suffixes are `DESERT_GOLD`, `ROYAL_GREEN`,
+`ROYAL_NAVY`, `CLEAN_WHITE` and `COMPLETE_COLLECTION`. Keep this branch's origin
+and credentials separate from the existing Gold Sandbox deployment.
+
+Live enrollment uses `STRIPE_LIVE_<PLANNER>_PAYMENT_LINK_ID`. Configure a link
+only with its matching existing price in Stripe Managed Payments. Put each
+verified M00138 archive into the matching environment's existing private
+archive store under `<archiveSha256>/<zero-based index>`. Neither the ZIP
+nor any chunks belong in the publish directory or repository.
+`planner-archives.mjs` contains the exact binary sizes and SHA-256 checksums.
+`?product=royal-green` (or another planner slug) on the existing `/healthz`
+route checks enrollment and the presence of its private chunks. The ZIP route
+checks the actual chunk contents against their checksum on each fetch.
+
+Before switching any public link, verify a Sandbox checkout for each offer,
+that its email links to the correct ZIP, and that a Stripe redelivery does not
+send another message. Test Complete Collection on actual iOS Safari and Android
+Chrome. Keep app subscriptions, historic Lemon Squeezy orders and old purchase
+entitlements on their current paths.
+
 The public storefront's five purchase buttons led to the matching Lemon Squeezy
 checkouts in the December 4 audit. The public staging storefront has a purchase
 guard. This directory deploys a separate, unpublished Stripe Sandbox preview.
