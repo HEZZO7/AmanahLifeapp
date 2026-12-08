@@ -139,3 +139,9 @@
 - أُنشئت وجهة Stripe Migration Sandbox `we_1UkEOvPUjypCRR07AuHU9007` للحدثين `checkout.session.completed` و`checkout.session.async_payment_succeeded`، وخُزّن سرها لفرع الاختبار ثم تحققنا من تعطيل الوجهة. لا تُعِد إنشاءها عند الاستئناف.
 - المتبقي هو إدخال ثلاثة متغيرات سرية للفرع `stripe-five-planners` في [Netlify](https://app.netlify.com/projects/tiny-pothos-02385e/configuration/env): `STRIPE_SANDBOX_API_KEY` من حساب الترحيل `acct_1UiTgUPUjypCRR07` بصلاحية قراءة Checkout Sessions، و`STRIPE_SANDBOX_RESEND_API_KEY` للإرسال، و`STRIPE_SANDBOX_RECIPIENT` لصندوق الاختبار. لا تستخدم مفاتيح اختبار Gold الأصلي لحساب الترحيل، ولا تحفظ القيم في هذا السجل.
 - الاستئناف: افحص وجود المتغيرات الثلاثة ضمن Functions والفرع المحدد، فعّل بوابة الفرع وأعد نشر المعاينة ذاتها، ثم افحص جاهزية المنتجات الخمسة قبل تفعيل وجهة Stripe. بعد ذلك اختبر الدفع والبريد والتنزيل لكل عرض في Sandbox ثم قرر نقل أزرار المتجر. لا يلزم رفع الحزم مجددًا. لم يُنفذ تحصيل أو تحويل حركة المتجر من Lemon Squeezy.
+
+### تفعيل Webhook لفرع الترحيل — 8 ديسمبر 2026
+
+- تحققنا من وجود القيم السرية الأربع في سياق `stripe-five-planners` ونطاق Functions. فعّلنا بوابة الفرع وأعدنا نشر معاينة Netlify `6b1780539493de59b50f3347`. أعادت فحوص جاهزية المخططات الخمسة HTTP 200. أعاد طلب Webhook غير الموقّع HTTP 400 وطلب التنزيل المجهول HTTP 404.
+- فُعّلت وجهة Stripe Migration Sandbox `we_1UkEOvPUjypCRR07AuHU9007` فقط. تحقّقنا أن رابط [Royal Green Sandbox](https://buy.stripe.com/test_cNi14pflhgPv69k1BD7EQ06) نشط و`livemode=false` وأنه لا يحتوي على جلسات مكتملة قبل الاختبار.
+- بدأ قبول Royal Green أولًا. ينتظر التحقق من جلسة مدفوعة في Sandbox، تنفيذ Webhook، وصول بريد إلى المستلم التجريبي، وفتح ZIP الصحيح. عند نجاحه، أعد التحقق للمنتجات الأربعة الباقية. يستمر المتجر العام على Lemon Squeezy.
